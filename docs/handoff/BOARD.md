@@ -20,14 +20,21 @@ Cowork (PM/lead) ⇄ Claude Code (implementer). Statuses: `ready` · `in-progres
 | ID | Task | Status |
 |----|------|--------|
 | T1 | Copy plan.md from the old Temp scratchpad (`%LOCALAPPDATA%\Temp\claude\2e7014120be1e876\d2e16868-6ce4-43ae-bb57-8681b4ab0710\scratchpad\crosscheck\plan.md`) to `docs/plans/2.8.0-crosscheck.md`. Copy it unchanged, and copy any critic outputs beside it into `docs/plans/2.8.0-crosscheck/`. Report under Log if it's gone. | done |
-| T2 | Write plan v3.1 that applies U1, U5 and the D1 output redaction. Mark the changes `v3.1`. | ready (after T6) |
-| T3 | Focused critic pass (Codex, correctness lens) on amendments A1–A9 only. Include the v3.1 changes from T2 in the same pass. Record the results in the plan and REVIEWS.md. | blocked on T2 |
-| T4 | 2.7.1 patch branch with the three small fixes from U6. Tests, then a PR. Also add `"!.claude/settings.local.json"` to package.json `files`: `npm pack --dry-run` includes it today because npm ignores `.git/info/exclude`. The 2.7.0 tarball on npm doesn't include it, but a local publish would. Add a test asserting the packed file list. | ready (after T6). Branch from `main`, separate from the crosscheck work |
-| T6 | Commit the setup work on a new branch `docs/crosscheck-plan` from `main`: `CLAUDE.md`, `docs/handoff/`, `docs/plans/` (only what isn't gitignored), and `.gitignore`. Leave out `docs/research/`, which isn't ours. Message: `docs: add crosscheck 2.8.0 plan, review summary and Cowork handoff board`. No push, no PR. | in-progress |
+| T2 | Write plan v3.1 that applies U1, U5 and the D1 output redaction. Mark the changes `v3.1`. | done |
+| T3 | Focused critic pass (Codex, correctness lens) on amendments A1–A9 only. Include the v3.1 changes from T2 in the same pass. Record the results in the plan and REVIEWS.md. | done |
+| T4 | 2.7.1 patch branch with the three small fixes from U6. Tests, then a PR. Also add `"!.claude/settings.local.json"` to package.json `files`: `npm pack --dry-run` includes it today because npm ignores `.git/info/exclude`. The 2.7.0 tarball on npm doesn't include it, but a local publish would. Add a test asserting the packed file list. | done (PR #23, CI green, not merged) |
+| T6 | Commit the setup work on a new branch `docs/crosscheck-plan` from `main`: `CLAUDE.md`, `docs/handoff/`, `docs/plans/` (only what isn't gitignored), and `.gitignore`. Leave out `docs/research/`, which isn't ours. Message: `docs: add crosscheck 2.8.0 plan, review summary and Cowork handoff board`. No push, no PR. | done |
+| T7 | Plan v3.2 on `docs/crosscheck-plan`. Apply T3-P1, P4 and P6 as proposed, and P5 as no change. Two changes from the proposals: **P2:** use an allow-list, not escaping. `file` must match a project-relative path pattern (no `..`, no control characters, ≤ 200 chars) or the finding is dropped and logged. `issue` and `why` are collapsed to one line, control characters stripped, capped at 300 chars, and written only after a fixed prefix the host controls (e.g. `  > `), so critic text can never start a ledger line. **P3:** drop the pid check (pids get reused, and Windows behaves differently). A run deletes its own temp folder, plus other `review.tmp-*` folders whose owner-file timestamp is older than 2× the critic timeout. Mark the changes `[v3.2]`, add a "Plan frozen at v3.2" line, update REVIEWS.md, then commit all uncommitted plan, REVIEWS and board work on this branch. | done |
+| T8 | Implement 2.8.0 per plan v3.2 on `feat/crosscheck`, branched from `main` after T9 merges. Write the T3-P2 multiline-injection tests and the review-check git-fixture tests (worktree, no-index, untracked, deletions, acceptance-only edit) first. Open the PR as a **draft**, run the crosscheck review (Codex, both lenses) on the diff, add its findings to the PR description, and log them here. Don't mark it ready for review until Cowork has read the findings. | ready (after T7 and T9) |
+| T9 | Squash-merge PR #23 once CI is green on the latest commit. Delete the branch and the `../V-BuildKit-2.7.1` worktree. | ready |
+| T10 | Prepare the 2.7.1 release the same way as #22 (`chore: prepare 2.7.0`): version bump, changelog heading `## 2.7.1`, `npm run known-hashes`, PR, CI green, merge. **Stop before tagging/publishing.** Add a line to Questions for Cowork when it's ready. | ready (after T9) |
+| T11 | Find out why the two `--link` cleanup tests also fail on `main`. If it's this machine (Windows symlink rights or exFAT), say so and skip them on that condition with a clear message. If it's a real bug, put it under Questions. Read-only diagnosis first. | ready (low priority) |
+| T12 | Later (2.8.x): `ensureStateFile` copies the repo's own `.buildkit/state.md` as its template. Move the template to `templates/state.md` so BuildKit using its own workflow on itself can never ship a dirty state file. | blocked (later) |
 | T5 | Keep the raw critic outputs out of git. (1) Add `docs/plans/*/*.out` and `docs/plans/*/*.out.u8` to `.gitignore`, and keep the files locally. (2) Write `docs/plans/2.8.0-crosscheck/REVIEWS.md` with one table per round: critic × lens, verdict, each BLOCKER/SHOULD in one line with its ID, and where v(n+1) addressed it. End with the open item (D1) and a note that A1–A9 are unreviewed. Keep it under ~250 lines and quote nothing over 2 lines. | done |
 
 ## Questions for Cowork
-_(none)_
+- ~~v3.2 + another pass?~~ **Answered (Cowork, 2026-11-07):** apply as v3.2 (T7). There is no further plan round, so the plan freezes at v3.2. The fixes are concrete, so tests enforce them (written first, in T8), and the implementation PR gets the full critic review.
+- ~~Merge #23 and cut 2.7.1?~~ **Answered:** merge yes (T9). Prepare the release yes (T10). The tag/publish step waits for Vikers to say "ship 2.7.1".
 
 ## Log
 - 2026-11-07 — Cowork: board created. T1 is ready. T2–T4 wait on Vikers approving the decisions above.
@@ -49,3 +56,29 @@ _(none)_
   - NITs are left out. Points two critics found independently are marked "same as".
   - Nothing committed. Untracked or modified: `.gitignore`, `docs/plans/2.8.0-crosscheck.md`, `docs/plans/2.8.0-crosscheck/REVIEWS.md`. `CLAUDE.md` and `docs/handoff/` were already untracked.
 - 2026-11-07 — Cowork: Vikers approved D1 and U1–U6. Order: T6 (commit), then T4 and T2, then T3 once T2 is done.
+- 2026-11-07 — Claude Code: T6 done. Commit `a28f58d` on new branch `docs/crosscheck-plan` (from `origin/main` 91d9255) adds `CLAUDE.md`, `docs/handoff/BOARD.md`, `docs/plans/2.8.0-crosscheck.md`, `docs/plans/2.8.0-crosscheck/REVIEWS.md` and the `.gitignore` change. The raw `.out` files are ignored; `docs/research/` is left out. No push, no PR. The board edits after the commit (this entry and the status) are uncommitted on that branch.
+- 2026-11-07 — Claude Code: T4 done. Branch `fix/2.7.1` from `main`, built in a separate worktree (`../V-BuildKit-2.7.1`). PR #23 (https://github.com/vikersjunior/v-buildkit/pull/23); all 6 CI checks pass. Not merged.
+  - `install` creates `.buildkit/state.md`, and `update`/`repair` restore it when missing; an existing one is never overwritten. Covered by a test.
+  - `package.json` `files` excludes `.claude/settings.local.json`. A test packs with a temporary settings file and checks every packed path; it fails without the fix.
+  - `ideate` description tuned on train misses only: train 30→31/32, `ideate` 4/6, holdout unchanged at 7/16; `floor.json` raised.
+  - README note on exFAT/FAT drives. Changelog has an Unreleased entry; no version bump.
+  - `npm test`: 113 passed, 3 skipped, plus the 2 known local `--link` cleanup failures.
+- 2026-11-07 — Claude Code: T2 done. `docs/plans/2.8.0-crosscheck.md` is now v3.1.
+  - Adds a "v3.1 changes" section, 7 items marked `[v3.1]`: U1 (plan + review only), U6 (small fixes moved to 2.7.1), U5 (Antigravity only with `"google"` in `crosscheck.vendors` or `--allow-web`, even manually; gates stay Codex-only), D1 (redact all critic output before it reaches disk, plus SR-2 documented and recorded in each receipt), and the test changes.
+  - The Decisions list in the plan is marked approved.
+  - Uncommitted on `docs/crosscheck-plan`.
+- 2026-11-07 — Claude Code: T3 done. Codex `gpt-6-luna`, lens A, on A1–A9 + v3.1 only: NEEDS-CHANGES.
+  - 1 BLOCKER: T3-P2, newlines in critic `file`/`why` can forge ledger lines.
+  - 5 SHOULDs: T3-P1 acceptance.md staleness, T3-P3 concurrent tmp cleanup, T3-P4 worktree/no-index tests, T3-P5 SR-2 (already accepted), T3-P6 redaction of `file`.
+  - OK: A1, A4, A8.
+  - Recorded in a new "T3 focused review" section of the plan, with proposed dispositions not yet applied, and in REVIEWS.md (now 146 lines). Raw output: `docs/plans/2.8.0-crosscheck/t3-codex-A.out` (git-ignored).
+  - Uncommitted. See Questions.
+- 2026-11-07 — Cowork: answered both questions. Reviewed #23's diff locally; it looks good (`ensureStateFile` uses lstat + COPYFILE_EXCL, so it never overwrites). Queued T7–T11 and parked T12. Order: T7, then T9, then T10 and T8, with T11 whenever there's time.
+- 2026-11-07 — Claude Code: T7 done. The plan is now v3.2 and frozen: a "v3.2 changes" section with 6 `[v3.2]` items and the line "Plan frozen at v3.2".
+  - T3-P1: the plan receipt hashes spec + acceptance.
+  - T3-P2: field allow-list. `file` is matched against a path pattern and dropped and counted if it fails; `issue`/`why` are one line, control characters stripped, redacted, capped at 300; critic text only after a host prefix (`  > `); `line` must be a positive int.
+  - T3-P3: owner.json timestamp only, delete after 2× timeout (30 min).
+  - T3-P4: fixtures for worktree, no index, edit/deletion/untracked.
+  - T3-P5: no change.
+  - T3-P6: redaction tested for every field × location.
+  - REVIEWS.md T3 rows now point to v3.2. Committed on `docs/crosscheck-plan` together with the T2/T3 plan work, REVIEWS.md and these board edits.

@@ -125,3 +125,22 @@ Each critic's earlier points not listed here were marked RESOLVED by that critic
   - receipt staleness (CA-P4 + CB-P2);
   - receipts breaking their own check (GA-P10 + GB-P11);
   - the Codex-host deadlock (GA-P17 + GB-P19).
+
+## Focused pass T3 (plan v3.1: A1–A9 and the v3.1 section only)
+
+| Critic × lens | Verdict | Blockers | Shoulds |
+|---|---|---|---|
+| Codex A | NEEDS-CHANGES | 1 | 5 |
+
+Per amendment: A1, A4 and A8 OK; A2, A3, A5, A6, A7, A9 and v3.1 NEEDS-CHANGES.
+
+| ID | Sev | Point | Addressed in |
+|---|---|---|---|
+| T3-P1 | SHOULD | A5 ignores acceptance.md changes that A3 hashes | v3.2: both hashes in the plan receipt |
+| T3-P2 | BLOCKER | Newlines in critic `file` or `why` can still forge ledger lines | v3.2: field allow-list + host-controlled prefix |
+| T3-P3 | SHOULD | A7 cleanup can delete a concurrent run's tmp folder | v3.2: owner timestamp, 2× timeout |
+| T3-P4 | SHOULD | No worktree or no-index tests for A2 | v3.2: fixtures written first in T8 |
+| T3-P5 | SHOULD | SR-2 still a gate risk on macOS and Linux | accepted (D1, approved) |
+| T3-P6 | SHOULD | Redaction tests skip the `file` field and some output locations | v3.2: every field × location |
+
+A1–A9 and v3.1 have had one correctness review (this pass), and its fixes are applied in v3.2. **The plan is frozen at v3.2**: there are no further plan rounds. Tests written first in T8 enforce the fixes, and the implementation PR gets the full crosscheck review.
