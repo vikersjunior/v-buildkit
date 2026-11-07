@@ -28,3 +28,7 @@ RELEASE-*.md
 TRUSTED-PUBLISHING-SETUP.md
 PRODUCTION-AUDIT.md
 *-AUDIT.md
+
+# Raw critic outputs from plan reviews (summarised in each plan folder's REVIEWS.md)
+docs/plans/*/*.out
+docs/plans/*/*.out.u8
