@@ -18,3 +18,4 @@ Protocol:
 3. If something in a brief is wrong or unclear, don't guess. Add it under **Questions for Cowork** and move on to the next ready task.
 4. Don't change the **Decisions** section. Cowork and Vikers own it.
 5. If a peer session named `claude-fb` (Cowork) shows up in ListAgents, you can also message it directly. BOARD.md still holds the record.
+6. At the end of each session, commit any board or plan edits on `docs/crosscheck-plan` (`docs: update handoff board`), so nothing is left uncommitted between sessions.

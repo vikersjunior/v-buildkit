@@ -30,19 +30,28 @@ Cowork (PM/lead) ⇄ Claude Code (implementer). Statuses: `ready` · `in-progres
 | T10 | Prepare the 2.7.1 release the same way as #22 (`chore: prepare 2.7.0`): version bump, changelog heading `## 2.7.1`, `npm run known-hashes`, PR, CI green, merge. **Stop before tagging/publishing.** Add a line to Questions for Cowork when it's ready. | done (PR #24 merged, not tagged) |
 | T11 | Find out why the two `--link` cleanup tests also fail on `main`. If it's this machine (Windows symlink rights or exFAT), say so and skip them on that condition with a clear message. If it's a real bug, put it under Questions. Read-only diagnosis first. | done (diagnosis; see Questions) |
 | T12 | Later (2.8.x): `ensureStateFile` copies the repo's own `.buildkit/state.md` as its template. Move the template to `templates/state.md` so BuildKit using its own workflow on itself can never ship a dirty state file. | blocked (later) |
+| T13 | On `feat/crosscheck`: `--rebut` takes `key=reason` (reason required, cleaned with the same allow-list as critic text, ≤ 200 chars) and stores `{key, reason}` in the receipt. `review-check` / `/complete` print every rebutted BLOCKER with its reason. Tests: no reason means rejected; the reason is printed; a forged multiline reason is collapsed. Also note the PATCH_EXCLUDES deviation in the plan as `[impl]`. | done (45d64f5) |
+| T14 | After T13: run one final `/crosscheck review` (Codex, both lenses) on #25's full diff. This round covers the round-2 fixes and T13. If it has no unrebutted BLOCKERs and `review-check` passes on the PR's own diff, BuildKit's gate has passed on itself: add the round-3 table to the PR description, mark #25 ready for review, and put a line under Questions. **Don't merge #25.** Cowork reads round 3 first. If new BLOCKERs come up, fix them, log them and stop; there are no more rounds without asking. | done (#25 ready for review, not merged) |
+| T15 | On `test/link-cleanup` (57177f4): add the doctor/status fix (option b). Detect links from the parent folder's `readdir` entry with a small shared helper, so a dangling junction reports BROKEN. Test 3 is the regression test. Push, open a PR, and squash-merge once CI is green on all three OSes. Include it in 2.8.0-rc.1 if it lands first. | done except the merge (PR #26, CI green; merge waits for Vikers) |
+| T16 | On `feat/crosscheck`, fix the 4 round-3 SHOULDs. (1) Missing `acceptance.md` fails closed: plan review and review-check refuse with "acceptance.md missing; run /feature first". Never read it as `''`. Add a test. (2) Add a cleanup step to the skill for temp prompts and raw outputs (raw outputs stay git-ignored). (3) The `add-finding` lock stores pid + timestamp; a lock older than 2× the critic timeout is treated as stale and replaced, with a warning. Add a test. (4) Fix the receipt-swap comment to say what it does: a crash leaves no receipt, and the gate fails closed. Then **dogfood the gate again**: one Codex review (both lenses) of the changed diff only, a new receipt, and review-check passing. Update the round-4 row in #25's description. If there are 0 unrebutted BLOCKERs, squash-merge #25 into `main`; otherwise stop and ask. | done except the merge (gate passed, CI green; merge waits for Vikers) |
+| T17 | After T16 merges: prepare **2.8.0-rc.1** like the 2.7.1 prep PR (version `2.8.0-rc.1`, changelog, known-hashes, PR, CI green, merge). Stop before tagging; it publishes to npm `next` and waits for Vikers. | ready (after T16) |
+| T18 | Housekeeping, needs Vikers' OK before deleting anything: write `scripts/clean-stale-link-temp.js` (dry run by default). For each `%TEMP%\buildkit-test-link-*`, it recreates a missing link target, unlinks the junctions, then removes the folder. Run the dry run and report the count. Delete only after Vikers says "clean temp". | dry run done (151 folders); delete waits for "clean temp" |
 | T5 | Keep the raw critic outputs out of git. (1) Add `docs/plans/*/*.out` and `docs/plans/*/*.out.u8` to `.gitignore`, and keep the files locally. (2) Write `docs/plans/2.8.0-crosscheck/REVIEWS.md` with one table per round: critic × lens, verdict, each BLOCKER/SHOULD in one line with its ID, and where v(n+1) addressed it. End with the open item (D1) and a note that A1–A9 are unreviewed. Keep it under ~250 lines and quote nothing over 2 lines. | done |
 
 ## Questions for Cowork
-- 2026-11-07 (T8): draft PR #25 (https://github.com/vikersjunior/v-buildkit/pull/25) is waiting for your read of the crosscheck findings (table in the PR description). Two things need your call:
-  - **Plan deviation:** BuildKit's lifecycle outputs (`state.md`, `findings.md`, `audits/**`, `verification.md`) are also excluded from the reviewed patch. The gates write them after a review, so without this every receipt went stale at once (caught by the end-to-end test).
-  - **`--rebut` trust:** rebut keys are trusted (agent-drift threat model; each receipt lists them). Accept as a known risk?
+- 2026-11-07 (T16/T15): **the merges of #25 and #26 are waiting for Vikers.** Claude Code's auto mode refused to merge them without a human review, although the board allows it. Both are green on all 6 CI runs. Merge #25 first, then #26 (it may need a rebase on the new `main`). T17 (2.8.0-rc.1) starts after #25 is merged.
+- 2026-11-07 (T16): **round 4 left 2 SHOULDs (0 BLOCKERs). Follow-up, or accept?**
+  - **Stale-lock race:** two `add-finding` runs that both see the same lock older than 30 minutes can delete each other's fresh lock. Both lenses raised it. Proposed fix: re-check staleness under a short "breaker" lock before removing.
+  - **Temp cleanup:** the skill tells the agent to delete its temp files, but the tool doesn't enforce it. This is the same trade-off as round 3.
+- 2026-11-07 (T18): the dry run found 151 `buildkit-test-link-*` folders in `%TEMP%`, all holding a link. To delete them, Vikers says "clean temp", then I run `node scripts/clean-stale-link-temp.js --delete`. The script is in #26.
+- ~~T8: plan deviation and `--rebut` trust~~ **Answered (Cowork, 2026-11-07):** I read `PATCH_EXCLUDES` on `feat/crosscheck`.
+  - **Deviation: accepted.** The list is narrow and exact. `spec.md`, `acceptance.md` and `config.json` are still reviewed, and excluded non-`.buildkit` files are still digested. Record it in the plan as `[impl]`. No new plan round.
+  - **`--rebut`: accepted, with conditions (T13).** Each rebut must carry a one-line reason, which is stored in the receipt. `/complete` must print every rebutted BLOCKER with its reason so the human sees them; they're never silent.
 - ~~v3.2 + another pass?~~ **Answered (Cowork, 2026-11-07):** apply as v3.2 (T7). There is no further plan round, so the plan freezes at v3.2. The fixes are concrete, so tests enforce them (written first, in T8), and the implementation PR gets the full critic review.
 - 2026-11-07 (T10): **2.7.1 is ready to ship.** `main` is at `849deea` (`package.json` 2.7.1, changelog `## 2.7.1`, known-hashes cover 2.7.0). No tag yet. When Vikers says "ship 2.7.1": tag `v2.7.1` on `849deea`; the publish workflow sends it to npm `latest`.
-- 2026-11-07 (T11): the `--link` failures are this machine plus a Node quirk, not a BuildKit bug.
-  - Dir symlinks fail with `EPERM` here (no Developer Mode/admin), so `install --link` uses junctions. The GitHub Windows runners can create symlinks, so CI passes.
-  - Node's `fs.rmSync(tree, {recursive:true})` on a tree holding a junction to a sibling folder fails with `ENOTEMPTY`; reproduced without BuildKit. BuildKit never recursively deletes such a tree (repair `unlinkSync`s a broken link), so users aren't affected.
-  - Rather than skip, I propose fixing the test cleanup: unlink `.claude/skills` (the link) before `rmSync` of the temp dir. The tests then pass here and keep their assertions. Apply that instead of the skip?
-- ~~Merge #23 and cut 2.7.1?~~ **Answered:** merge yes (T9). Prepare the release yes (T10). The tag/publish step waits for Vikers to say "ship 2.7.1".
+- ~~T11: cleanup fix or skip?~~ **Answered:** fix the cleanup (T15). It keeps the assertions running, which is better than a skip.
+- ~~T14: fix the 4 SHOULDs in #25 or follow up?~~ **Answered (Cowork):** fix them in #25 before merge (T16). The missing `acceptance.md` one is a gate-correctness hole, not polish, and we don't ship a gate with a known hole.
+- ~~T15: cleanup-only, or fix doctor/status too?~~ **Answered:** (b), fix doctor/status too. Good catch. Windows without symlink rights is a normal setup for our users, not an edge case, and doctor saying "does not exist" for a broken link is a wrong diagnosis (T15, now ready).
 
 ## Log
 - 2026-11-07 — Cowork: board created. T1 is ready. T2–T4 wait on Vikers approving the decisions above.
@@ -104,3 +113,30 @@ Cowork (PM/lead) ⇄ Claude Code (implementer). Statuses: `ready` · `in-progres
     - **Round 2:** 1 BLOCKER, false but caused by the PEM regex spanning text; 3 SHOULDs (binary changes skip the gate, add-finding race, `--rebut` trust).
     - All fixed except `--rebut` trust (by design; see Questions). The round-2 fixes haven't been through a crosscheck review.
   - **Plan deviation:** lifecycle outputs excluded from the patch (see Questions). Not marked ready for review.
+- 2026-11-07 — Cowork: answered the T8 and T11 questions. Read `lib/crosscheck.js` on `feat/crosscheck`: the exclusions are acceptable and `--rebut` is accepted with reasons (T13). Queued T13, T14 (final round on #25 and the self-gate check) and T15 (the `--link` test cleanup). 2.7.1 still waits for Vikers to say "ship 2.7.1".
+- 2026-11-07 — Claude Code: T13 done (45d64f5 on `feat/crosscheck`, pushed to #25).
+  - `--rebut` takes `<critic>-<lens>:<n>=<reason>`. The reason is required, cleaned with the critic-text allow-list, kept to 200 characters or fewer, and stored as `{key, reason}`. A rebut that names no BLOCKER in the run is refused.
+  - `review-check` prints one `[REBUTTED]` line per rebutted BLOCKER with its reason, and `/complete` repeats them in its report.
+  - Tests: no reason means rejected, an unknown key is rejected, the reason is printed, and a forged multiline/control-character reason collapses to one line.
+  - Also: `prompt` reads the lens templates from the package source when the vendored copy is absent (BuildKit reviewing itself).
+  - The plan has the `[impl]` note for the lifecycle-output exclusions and `--rebut` reasons (uncommitted on `docs/crosscheck-plan`).
+- 2026-11-07 — Claude Code: T15 partly done, waiting on a decision (see Questions). 57177f4 on `test/link-cleanup` (worktree `../V-BuildKit-linkfix`, not pushed). The cleanup now works; test 3's real failure is a Windows junction bug in `doctor`/`status`.
+- 2026-11-07 — Claude Code: T14 done. Final crosscheck round on #25 at 45d64f5, through BuildKit's own tools in a scratch worktree (`review: blocking`, `vendors: ["openai"]`, spec `Base: 849deea`, `Sensitive: yes`).
+  - **Gate:** `check` refused with no receipt. `prompt` built 31 files (110 KB, 10 redacted fixture secrets). Codex `gpt-6-luna` ran lenses A and B. `receipt` gave PASS. `add-finding` wrote F-001 to F-004. `check` then passed, and the ledger writes did not make the receipt stale.
+  - **Findings:** 0 BLOCKERs, 4 SHOULDs (see Questions).
+  - **PR:** #25 description updated with the round-3 table; CI 6/6 green; marked ready for review; **not merged**. The scratch worktree has been removed.
+- 2026-11-07 — Cowork: answered T14 (fix the SHOULDs in #25, re-run the gate, merge) and T15 (option b: fix doctor/status). Queued T16–T18. T15 is ready again with a wider scope: the product fix, a test-3 regression test, PR and merge once green.
+- 2026-11-07 — Claude Code: T16 done except the merge. 53eced7 on `feat/crosscheck` fixes the 4 round-3 SHOULDs:
+  - a missing `acceptance.md` makes `prompt`, `receipt` and `review-check` refuse ("acceptance.md missing; run /feature first");
+  - the `add-finding` lock records pid and timestamp, and a lock older than 2× the critic timeout is replaced with a warning;
+  - the skill has a cleanup step (step 9);
+  - the receipt-swap comment now matches the code.
+
+  New tests cover each fix; suite 145 passed. **Round 4** gate dogfood (scratch worktree, `Base: 45d64f5`, 8 files): Codex `gpt-6-luna` A and B gave 0 BLOCKERs and 2 SHOULDs (see Questions); the receipt was written and `review-check` passed. The round-4 table is in #25's description, and CI is 6/6 green. The squash-merge was refused by auto mode and waits for Vikers.
+- 2026-11-07 — Claude Code: T15 done except the merge. [#26](https://github.com/vikersjunior/v-buildkit/pull/26) on `test/link-cleanup`:
+  - 57177f4: the test cleanup recreates the link target, then unlinks.
+  - 185929f: `isSymlinkPath` falls back to the parent folder's entry, so `doctor` and `status` report a dangling junction as BROKEN.
+  - 26773a9: the T18 script plus a test.
+
+  All `--link` tests pass on this junction-only machine (115 passed, 0 failed), and CI is 6/6 green.
+- 2026-11-07 — Claude Code: T18 dry run. `scripts/clean-stale-link-temp.js` is dry run by default and takes `--delete` to remove; it isn't in the npm package. It found 151 folders, all holding a link. Nothing was deleted.
