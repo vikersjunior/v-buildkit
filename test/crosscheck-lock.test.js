@@ -43,6 +43,30 @@ test('a fresh lock is respected and a stale one is replaced (stubbed clock)', ()
   }
 });
 
+test('a takeover whose renamed file was renamed again by another run retries (Windows double rename)', () => {
+  const dir = tmpDir();
+  try {
+    const lock = path.join(dir, 'findings.md.lock');
+    const t0 = 1_000_000_000_000;
+    fs.writeFileSync(lock, JSON.stringify({ pid: 1, created: t0, token: 'crashed' }));
+    let stolen = false;
+    const token = xc.acquireLock(lock, {
+      now: () => t0 + STALE + MIN,
+      // Another run's rename of the same file lands after ours, so our aside name is gone.
+      afterAside: () => {
+        if (stolen) return;
+        stolen = true;
+        const aside = fs.readdirSync(dir).find(n => n.startsWith('findings.md.lock.'));
+        fs.renameSync(path.join(dir, aside), path.join(dir, 'findings.md.lock.other'));
+      }
+    });
+    assert.ok(stolen);
+    assert.equal(JSON.parse(fs.readFileSync(lock, 'utf8')).token, token);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a takeover never removes a lock another run took after the staleness read', () => {
   const dir = tmpDir();
   try {
