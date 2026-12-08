@@ -77,6 +77,31 @@ test('a takeover never removes a lock another run took after the staleness read'
   }
 });
 
+test('a takeover that loses to a third run stops, and a holder whose lock moved writes nothing', () => {
+  const dir = tmpDir();
+  try {
+    const lock = path.join(dir, 'findings.md.lock');
+    const t0 = 1_000_000_000_000;
+    const now = () => t0 + STALE + MIN;
+    fs.writeFileSync(lock, JSON.stringify({ pid: 1, created: t0, token: 'crashed' }));
+    const fresh = JSON.stringify({ pid: 2, created: now(), token: 'holder' });
+    const third = JSON.stringify({ pid: 3, created: now(), token: 'third' });
+    assert.throws(() => xc.acquireLock(lock, {
+      now,
+      // The holder takes the lock after our staleness read; a third run takes it while it is moved aside.
+      beforeTakeover: () => { fs.rmSync(lock); fs.writeFileSync(lock, fresh); },
+      afterAside: () => fs.writeFileSync(lock, third, { flag: 'wx' }),
+      wait: () => assert.fail('must not wait')
+    }), /another run took the lock during a stale-lock takeover; nothing written/);
+    assert.equal(fs.readFileSync(lock, 'utf8'), third, "the third run's lock is untouched");
+    // The holder's check before writing now fails, so it writes nothing.
+    assert.throws(() => xc.assertLockHeld(lock, 'holder'), /no longer holds the lock .*; nothing written/);
+    assert.doesNotThrow(() => xc.assertLockHeld(lock, 'third'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('two processes facing the same stale lock never hold it at once', async () => {
   const dir = tmpDir();
   try {

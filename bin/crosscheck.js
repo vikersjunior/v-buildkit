@@ -133,10 +133,16 @@ function receipt(root, kind, opts) {
     return { critic, lens, model, output: readLegFile(file.join(',')) };
   });
   const r = xc.writeReceipt(root, { kind, slug: opts.slug || currentSlug(root), legs, host: opts.host, rebutted: opts.rebut });
-  // The receipt holds cleaned copies of the legs, so the run's raw prompts and outputs can go.
-  if (opts.tmp) xc.removeCrosscheckTmp(opts.tmp);
+  // The receipt holds cleaned copies of the legs, so the run's raw prompts and outputs can go. The
+  // receipt is already written, so a failed delete only warns; the next `tmp` sweeps the folder.
+  let tmpRemoved = false;
+  if (opts.tmp) {
+    try { xc.removeCrosscheckTmp(opts.tmp); tmpRemoved = true; } catch (e) {
+      console.error(`warning: receipt written, but the temp folder was not deleted: ${e.message}. Run cleanup --tmp, or the next tmp removes it.`);
+    }
+  }
   return {
-    tmp_removed: Boolean(opts.tmp),
+    tmp_removed: tmpRemoved,
     receipt: path.relative(root, r.file).split(path.sep).join('/'),
     verdict: r.verdict,
     dropped: r.dropped,
@@ -165,6 +171,12 @@ function addFinding(root, opts) {
     const entry = xc.formatLedgerEntry({ id, severity, feature: slug, finding, source: { critic: leg.critic, model: leg.model, lens: leg.lens }, date: new Date().toISOString().slice(0, 10) });
     const tmp = `${ledgerFile}.tmp-${crypto.randomBytes(6).toString('hex')}`;
     fs.writeFileSync(tmp, ledger.replace(/\n*$/, '\n\n') + entry, { flag: 'wx' });
+    try {
+      xc.assertLockHeld(lock, token);
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });
+      throw e;
+    }
     fs.renameSync(tmp, ledgerFile);
     return { id, severity };
   } finally {
