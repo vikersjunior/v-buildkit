@@ -36,6 +36,8 @@ const VENDORED_LINT = {
   'lib/config.js': 'lib/config.js',
   'lib/crosscheck.js': 'lib/crosscheck.js',
   'lib/critics.js': 'lib/critics.js',
+  'bin/agentshield.js': 'bin/agentshield.js',
+  'lib/agentshield.js': 'lib/agentshield.js',
   'package.json': 'lib/buildkit-package.json'
 };
 
