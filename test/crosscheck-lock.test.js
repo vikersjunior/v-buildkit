@@ -102,6 +102,27 @@ test('a takeover that loses to a third run stops, and a holder whose lock moved 
   }
 });
 
+test('ledger appends never lose another run\'s finding, and a shared ID is reported', () => {
+  const dir = tmpDir();
+  try {
+    const ledger = path.join(dir, 'findings.md');
+    const entry = id => `### ${id} [HIGH] open — x\n- Where: a.js:1\n- Detail: d\n`;
+    // First write creates the ledger.
+    assert.deepEqual(xc.appendLedgerEntry(ledger, () => ({ id: 'F-001', entry: entry('F-001') })), { id: 'F-001', duplicate: false });
+    // A late writer (it read the ledger before another run appended F-002) appends rather than replacing.
+    const r = xc.appendLedgerEntry(ledger, text => {
+      fs.appendFileSync(ledger, '\n' + entry('F-002')); // the other run, between our read and our write
+      return { id: 'F-002', entry: entry('F-002') };
+    });
+    assert.equal(r.duplicate, true);
+    const text = fs.readFileSync(ledger, 'utf8');
+    assert.equal([...text.matchAll(/^### F-002 /gm)].length, 2, 'both findings kept');
+    assert.match(text, /^# Findings\n\n### F-001 /);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('two processes facing the same stale lock never hold it at once', async () => {
   const dir = tmpDir();
   try {

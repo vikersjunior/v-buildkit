@@ -7,7 +7,6 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const xc = require('../lib/crosscheck');
 const { selectCritics } = require('../lib/critics');
@@ -166,18 +165,12 @@ function addFinding(root, opts) {
     onStale: ageMs => console.error(`warning: replaced a stale lock ${path.basename(lock)} (${Math.round(ageMs / 60000)} min old)`)
   });
   try {
-    const ledger = fs.existsSync(ledgerFile) ? fs.readFileSync(ledgerFile, 'utf8') : '# Findings\n\n';
-    const id = xc.nextFindingId(ledger);
-    const entry = xc.formatLedgerEntry({ id, severity, feature: slug, finding, source: { critic: leg.critic, model: leg.model, lens: leg.lens }, date: new Date().toISOString().slice(0, 10) });
-    const tmp = `${ledgerFile}.tmp-${crypto.randomBytes(6).toString('hex')}`;
-    fs.writeFileSync(tmp, ledger.replace(/\n*$/, '\n\n') + entry, { flag: 'wx' });
-    try {
-      xc.assertLockHeld(lock, token);
-    } catch (e) {
-      fs.rmSync(tmp, { force: true });
-      throw e;
-    }
-    fs.renameSync(tmp, ledgerFile);
+    xc.assertLockHeld(lock, token);
+    const { id, duplicate } = xc.appendLedgerEntry(ledgerFile, ledger => {
+      const next = xc.nextFindingId(ledger);
+      return { id: next, entry: xc.formatLedgerEntry({ id: next, severity, feature: slug, finding, source: { critic: leg.critic, model: leg.model, lens: leg.lens }, date: new Date().toISOString().slice(0, 10) }) };
+    });
+    if (duplicate) throw new Error(`${id} was written, but another run wrote the same ID at the same time; both entries are kept and lint fails until one is renumbered`);
     return { id, severity };
   } finally {
     xc.releaseLock(lock, token);
