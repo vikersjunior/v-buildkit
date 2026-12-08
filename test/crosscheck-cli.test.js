@@ -79,14 +79,22 @@ test('the vendored crosscheck tools work end to end in an installed project', ()
 
     // Codex writes plain JSON; agy writes stream-json with a final result event.
     const leg = { inspected_files: meta.files, first_header: meta.first_header, verdict: 'FINDINGS', findings: [{ file: 'app.js', line: 2, grade: 'SHOULD', issue: 'Hard-coded key', why: 'Use config.' }] };
-    const codexOut = path.join(tmp, '..', `xc-codex-${process.pid}.json`);
-    const agyOut = path.join(tmp, '..', `xc-agy-${process.pid}.ndjson`);
+    // The run's temp folder comes from `tmp`; receipt --tmp deletes it once the receipt is written.
+    const runTmp = json(xc('tmp')).dir;
+    assert.ok(['inputs', 'out', 'work'].every(d => fs.statSync(path.join(runTmp, d)).isDirectory()));
+    const codexOut = path.join(runTmp, 'out', 'codex-A.json');
+    const agyOut = path.join(runTmp, 'out', 'agy-B.ndjson');
     fs.writeFileSync(codexOut, JSON.stringify(leg));
     fs.writeFileSync(agyOut, `{"event":"init"}\n{"event":"result","result":{"status":"SUCCESS","response":${JSON.stringify(JSON.stringify(leg))}}}\n`);
     // Both lenses are required; one output in each format.
-    const r = json(xc('receipt', 'review', '--host', 'claude', '--leg', `codex,A,gpt-6-luna,${codexOut}`, '--leg', `codex,B,gpt-6-luna,${agyOut}`));
-    fs.rmSync(codexOut);
-    fs.rmSync(agyOut);
+    const r = json(xc('receipt', 'review', '--host', 'claude', '--tmp', runTmp, '--leg', `codex,A,gpt-6-luna,${codexOut}`, '--leg', `codex,B,gpt-6-luna,${agyOut}`));
+    assert.equal(r.tmp_removed, true);
+    assert.ok(!fs.existsSync(runTmp), 'receipt --tmp removed the temp folder');
+    // cleanup refuses a folder tmp did not create.
+    const refused = xc('cleanup', '--tmp', fdir);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /not a crosscheck temp folder; nothing deleted/);
+    assert.ok(fs.existsSync(fdir));
     assert.equal(r.verdict, 'PASS');
     assert.deepEqual(r.findings.map(f => f.key), ['codex-A:0', 'codex-B:0']);
 
@@ -104,7 +112,7 @@ test('the vendored crosscheck tools work end to end in an installed project', ()
     fs.writeFileSync(lock, JSON.stringify({ pid: 999999, created: Date.now() - 31 * 60 * 1000 }));
     const stale = xc('add-finding', '--leg', 'codex-B', '--index', '0');
     assert.equal(stale.status, 0, stale.stderr);
-    assert.match(stale.stderr, /replacing a stale lock/);
+    assert.match(stale.stderr, /replaced a stale lock/);
     assert.equal(JSON.parse(stale.stdout).id, 'F-002');
     assert.ok(!fs.existsSync(lock), 'lock released');
     fs.writeFileSync(lock, JSON.stringify({ pid: 999999, created: Date.now() }));
@@ -143,7 +151,9 @@ test('skill text: plan and review only, verified launchers, gates wired, credit 
   const main = skill('crosscheck/SKILL.md');
   assert.match(main, /`\/crosscheck plan`/);
   assert.match(main, /`\/crosscheck review`/);
-  assert.match(main, /\*\*Clean up:\*\* delete the temp folder/);
+  assert.match(main, /\*\*Clean up:\*\* `receipt --tmp` deletes the temp folder/);
+  assert.match(main, /run `cleanup --tmp <tmp>`/);
+  assert.match(main, /Start each run with `tmp`/);
   assert.doesNotMatch(main + skill('crosscheck/references/critics.md'), /\bdecide\b/, 'decide ships in 2.8.x, not 2.8.0');
   const critics = skill('crosscheck/references/critics.md');
   for (const flag of ['-s read-only', '--ephemeral', '--ignore-user-config', '--output-schema', '--sandbox --mode plan', '"mcp"', '--print-timeout 12m', 'empty']) assert.ok(critics.includes(flag), flag);
