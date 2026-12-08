@@ -57,6 +57,18 @@ test('evidence and fix are never copied; a secret finding names the file and lin
   assert.equal(JSON.parse(res.stdout).added.length, 2);
 });
 
+test('secret-looking values are scrubbed whatever the category says', () => {
+  const { picked } = shield.selectFindings({ findings: [
+    f({ category: 'misc', title: `Key ghp_${'a1'.repeat(18)} in hook`, description: `Value AKIAIOSFODNN7EXAMPLE and ${'Z'.repeat(40)}` }),
+    f({ id: 'secrets-aws-2', category: 'other', description: 'plain words only' })
+  ] });
+  assert.match(picked[0].title, /^Key .*\[redacted\] in hook$/i);
+  assert.doesNotMatch(picked[0].title, /a1a1/);
+  assert.match(picked[0].detail, /^Value \[redacted\] and \[redacted\]$/i);
+  assert.equal(picked[1].detail, shield.SECRET_NOTE);
+  assert.equal(picked[1].ruleId, 'secrets-aws-2');
+});
+
 test('scanner text is cleaned to one short line', () => {
   const { picked } = shield.selectFindings({ findings: [f({ title: 'Bad\nline\u001b[31m two ' + 'x'.repeat(400) })] });
   assert.ok(!/[\n\u001b]/.test(picked[0].title));
