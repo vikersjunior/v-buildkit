@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- `/audit` runs an agent config scan with AgentShield (`ecc-agentshield`) when it is already installed in the project. The scan is read-only: it always uses `--path .` and never `--fix` or the model flags. `.buildkit/bin/agentshield.js ingest` records critical, high and medium findings in `findings.md`, without copying evidence or secret values. `/tools-check` suggests installing AgentShield when the project has agent config folders.
+- `/audit` runs an agent config scan with AgentShield (`ecc-agentshield`) when it is already installed in the project. The scan is read-only: it always uses `--path .` and never `--fix` or the model flags. `.buildkit/bin/agentshield.js ingest` records critical, high and medium findings in `findings.md`, without copying any scanner text (titles, descriptions, evidence or fixes can hold secret values). `/tools-check` suggests installing AgentShield when the project has agent config folders.
 
 ### Fixed
 - `add-finding` takes over a stale `findings.md` lock safely. It renames the stale lock aside, which only one run can win, and puts back a lock another run took in the meantime. Two runs that find the same stale lock no longer both write the ledger. (rc.1 known issue)

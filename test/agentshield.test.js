@@ -42,37 +42,28 @@ test('severity mapping: critical, high, medium recorded; low and info skipped', 
   assert.deepEqual(skipped, { belowMedium: 2, malformed: 1 });
 });
 
-test('evidence and fix are never copied; a secret finding names the file and line only', () => {
+test('no scanner free text is copied; entries name the rule, file and line only', () => {
   fs.rmSync(LEDGER, { force: true });
   const res = ingest({ findings: [
-    f({ id: 'secrets-openai-0', category: 'secrets', severity: 'critical', title: 'API key in config', description: `Found ${SECRET}`, file: '.mcp.json', line: 7 }),
-    f({ id: 'hooks-curl-1', description: 'pipes a download to sh' }) // evidence and fix.before still hold SECRET
+    f({ id: 'secrets-openai-0', category: 'secrets', severity: 'critical', title: `API key ${SECRET} in config`, description: `Found ${SECRET}`, file: '.mcp.json', line: 7 }),
+    f({ id: 'hooks-curl-1', category: 'misc', title: 'Key abcdefghijklmnopqrst', description: 'letters-only value abcdefghijklmnopqrst' })
   ] });
   assert.equal(res.status, 0, res.stderr);
   const ledger = fs.readFileSync(LEDGER, 'utf8');
   assert.ok(!ledger.includes('sk-live-THIS'), 'raw secret reached the ledger');
-  assert.match(ledger, /### F-001 \[BLOCKING\] open — API key in config\n- Feature: login\n- Where: \.mcp\.json:7\n/);
+  assert.ok(!ledger.includes('abcdefghijklmnopqrst'), 'free text reached the ledger');
+  assert.match(ledger, /### F-001 \[BLOCKING\] open — AgentShield secrets: secrets-openai-0\n- Feature: login\n- Where: \.mcp\.json:7\n/);
   assert.match(ledger, /- Source: AgentShield 1\.6\.0, rule secrets-openai-0\n/);
-  assert.ok(ledger.includes(shield.SECRET_NOTE));
+  assert.equal(ledger.split(shield.TEXT_NOTE).length - 1, 2);
   assert.equal(JSON.parse(res.stdout).added.length, 2);
 });
 
-test('secret-looking values are scrubbed whatever the category says', () => {
-  const { picked } = shield.selectFindings({ findings: [
-    f({ category: 'misc', title: `Key ghp_${'a1'.repeat(18)} in hook`, description: `Value AKIAIOSFODNN7EXAMPLE and ${'Z'.repeat(40)}` }),
-    f({ id: 'secrets-aws-2', category: 'other', description: 'plain words only' })
+test('a rule id or category of the wrong shape is withheld', () => {
+  const { picked, skipped } = shield.selectFindings({ findings: [
+    f({ id: 'rule with spaces' }), f({ id: 'x-' + 'a'.repeat(30) }), f({ id: 'ok-1', category: 'bad category\n# Heading' })
   ] });
-  assert.match(picked[0].title, /^Key .*\[redacted\] in hook$/i);
-  assert.doesNotMatch(picked[0].title, /a1a1/);
-  assert.match(picked[0].detail, /^Value \[redacted\] and \[redacted\]$/i);
-  assert.equal(picked[1].detail, shield.SECRET_NOTE);
-  assert.equal(picked[1].ruleId, 'secrets-aws-2');
-});
-
-test('scanner text is cleaned to one short line', () => {
-  const { picked } = shield.selectFindings({ findings: [f({ title: 'Bad\nline\u001b[31m two ' + 'x'.repeat(400) })] });
-  assert.ok(!/[\n\u001b]/.test(picked[0].title));
-  assert.ok(picked[0].title.length <= 300);
+  assert.equal(skipped.malformed, 2);
+  assert.equal(picked[0].title, 'AgentShield other: ok-1');
 });
 
 test('a path outside the project is withheld', () => {
@@ -113,7 +104,7 @@ test('skill text: --path ., no write/model/network flags, never npx, mapping and
   }
   assert.match(audit, /Never run it through `npx`/);
   assert.match(ref, /critical → `BLOCKING`, high → `HIGH`, medium → `MEDIUM`\. Low and info are not recorded\./);
-  assert.match(ref, /`evidence` and `fix` fields are never copied/);
+  assert.match(ref, /`title`, `description`, `evidence` and `fix` fields are never copied/);
   const tools = fs.readFileSync(path.join(ROOT, '.claude', 'skills', 'tools-check', 'SKILL.md'), 'utf8');
   assert.match(tools, /npm i -D ecc-agentshield@1\.6\.0/);
   assert.match(tools, /not application code/);
