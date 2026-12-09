@@ -69,7 +69,8 @@ test('a rule id or category of the wrong shape is withheld', () => {
 test('a path outside the project is withheld', () => {
   for (const file of ['/home/u/.claude/settings.json', 'C:\\Users\\u\\.claude.json', '../other/.mcp.json']) {
     const { picked } = shield.selectFindings({ findings: [f({ file })] });
-    assert.equal(picked[0].where, '(path withheld: not project-relative)');
+    assert.match(picked[0].where, /^\[redacted path\]:4$/);
+    assert.match(picked[0].pathHash, /^[0-9a-f]{12}$/);
   }
 });
 
@@ -117,4 +118,65 @@ test('tokens does not count the AgentShield reference as always loaded', () => {
   const before = always();
   fs.appendFileSync(ref, 'x'.repeat(40000));
   assert.equal(always(), before);
+});
+
+// A secret in a path: never written anywhere, the place is kept as far as it is safe, and a hash
+// tells two such files apart. Runs the documented flow (tmp, scan output there, ingest, cleanup).
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, out); else out.push(p);
+  }
+  return out;
+}
+
+const pathHash = p => require('node:crypto').createHash('sha256').update(p).digest('hex').slice(0, 12);
+
+for (const [label, file, where] of [
+  ['file name', `.claude/hooks/${SECRET}.sh`, '.claude/hooks/[redacted file name]:9'],
+  ['folder name', `.claude/${SECRET}/settings.json`, '[redacted path]:9']
+]) {
+  test(`a secret in the ${label} is redacted from the ledger, ingest output and saved scanner output`, () => {
+    fs.rmSync(LEDGER, { force: true });
+    const xcli = path.join(tmp, '.buildkit', 'bin', 'crosscheck.js');
+    const made = spawnSync(process.execPath, [xcli, 'tmp'], { cwd: tmp, encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr);
+    const runDir = JSON.parse(made.stdout).dir;
+    const report = path.join(runDir, 'agentshield.json');
+    fs.writeFileSync(report, JSON.stringify({ findings: [f({ id: 'secrets-openai-0', category: 'secrets', severity: 'critical', file, line: 9 })] }));
+    const res = spawnSync(process.execPath, [path.join(tmp, '.buildkit', 'bin', 'agentshield.js'), 'ingest',
+      '--report', report, '--feature', 'login', '--scanner-version', '1.6.0'], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr);
+    const clean = spawnSync(process.execPath, [xcli, 'cleanup', '--tmp', runDir], { cwd: tmp, encoding: 'utf8' });
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.ok(!fs.existsSync(runDir), 'raw scanner output left behind in the temp folder');
+
+    assert.ok(!(res.stdout + res.stderr).includes('sk-live-THIS'), 'secret in ingest output');
+    fs.rmSync(REPORT, { force: true });
+    for (const p of walk(tmp)) assert.ok(!fs.readFileSync(p, 'latin1').includes('sk-live-THIS'), `secret saved in ${p}`);
+
+    const ledger = fs.readFileSync(LEDGER, 'utf8');
+    assert.match(ledger, /### F-001 \[BLOCKING\] open — AgentShield secrets: secrets-openai-0\n/, 'severity changed');
+    assert.ok(ledger.includes(`- Where: ${where}\n- Path hash: ${pathHash(file)}\n`), ledger);
+    assert.match(ledger, /Secret in path/);
+    const lint = spawnSync(process.execPath, [CLI, 'lint', tmp], { encoding: 'utf8' });
+    // The only ledger FAIL is the open BLOCKING finding itself; no secret-shape warning either.
+    const ledgerIssues = lint.stdout.split('\n').filter(l => l.includes('findings.md'));
+    assert.deepEqual(ledgerIssues.map(l => l.trim()), ['[FAIL] .buildkit/findings.md:3: F-001 [BLOCKING] is open'], lint.stdout);
+  });
+}
+
+test('path hash is stable and tells apart two secret-named files in one folder', () => {
+  const other = `.claude/hooks/${SECRET.replace('123456', '654321')}.sh`;
+  const a = shield.selectFindings({ findings: [f({ file: `.claude/hooks/${SECRET}.sh` })] }).picked[0];
+  const again = shield.selectFindings({ findings: [f({ file: `.claude/hooks/${SECRET}.sh` })] }).picked[0];
+  const b = shield.selectFindings({ findings: [f({ file: other })] }).picked[0];
+  assert.equal(a.pathHash, again.pathHash);
+  assert.equal(a.where, b.where);
+  assert.notEqual(a.pathHash, b.pathHash);
+  assert.equal(a.severity, 'HIGH');
+  assert.equal(shield.alreadyRecorded(shield.formatEntry({ id: 'F-001', finding: a, feature: 'x', version: '1.6.0', date: '2026-12-09' }), b), false);
+  const plain = shield.selectFindings({ findings: [f()] }).picked[0];
+  assert.equal(plain.where, '.claude/settings.json:4');
+  assert.equal(plain.pathHash, undefined);
 });
