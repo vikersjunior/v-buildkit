@@ -1,6 +1,8 @@
 # Viker's BuildKit Changelog
 
-## Unreleased
+## 2.8.0-rc.2 — Safer crosscheck runs and an agent config scan
+
+Release candidate on npm `next`: `npx vikers-buildkit@next update`. The AgentShield scan runs only when `ecc-agentshield` is already installed in the project.
 
 ### Added
 - `/audit` runs an agent config scan with AgentShield (`ecc-agentshield`) when it is already installed in the project. The scan is read-only: it always uses `--path .` and never `--fix` or the model flags. `.buildkit/bin/agentshield.js ingest` records critical, high and medium findings in `findings.md`, without copying any scanner text (titles, descriptions, evidence or fixes can hold secret values). A secret in a reported file or folder name is never written either: the entry names only the safe part of the path plus a path hash, and says to rename the file. `/tools-check` suggests installing AgentShield when the project has agent config folders.
@@ -8,6 +10,13 @@
 ### Fixed
 - `add-finding` takes over a stale `findings.md` lock safely. It renames the stale lock aside, which only one run can win, and puts back a lock another run took in the meantime. Two runs that find the same stale lock no longer both write the ledger. (rc.1 known issue)
 - `/crosscheck` cleans up its temp files itself. A new `tmp` command creates each run's temp folder and removes folders that crashed runs left behind. `receipt --tmp` deletes the folder once the receipt is written, and `cleanup --tmp` deletes it when a run ends without one. Both refuse any folder `tmp` did not create. (rc.1 known issue)
+- `package.json` now passes `npm pkg fix`, so `npm publish` no longer warns that it auto-corrected the file (the repository URL gets the `git+` prefix).
+
+### Known issues
+- The AgentShield secret-in-path redaction was merged without a re-run of the Codex crosscheck review, because the Codex quota was spent. That review follows after 2027-01-07.
+- The `agentshield` binary is trusted because it is installed. Its identity is not verified, and it is not sandboxed.
+- If an audit run is interrupted, the raw AgentShield report stays in the temp folder until `cleanup --tmp` or the next `tmp` sweep (30 minutes). It can hold secret values.
+- `agentshield.js ingest` appends one entry at a time. A failure part way leaves the earlier entries; they are complete, and a rerun skips them.
 
 ## 2.8.0-rc.1 — Crosscheck: review by other vendors' models
 
