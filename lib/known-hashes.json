@@ -6,11 +6,14 @@
     "2.7.0-rc.1",
     "2.7.0-rc.2",
     "2.7.0-rc.3",
-    "2.7.0"
+    "2.7.0",
+    "2.7.1",
+    "2.8.0-rc.1"
   ],
   "files": {
     ".claude/skills/audit/SKILL.md": [
       "0ea0514532b79a1fa1267a2d4efd3881102f0968dcd9c254d7b4ce08aeab9df5",
+      "5c43bbc0faede6d133c84e785767a95fada670d78dc0b4913f2f4becc23c8fca",
       "773ff354a60201140309af7604e09c9b2e0aeb6fa50e58cac29aa85941f5db51"
     ],
     ".claude/skills/check/SKILL.md": [
@@ -21,6 +24,9 @@
       "75ee224f332353a2bc54cd15b6d6669cf2dcb528ffdfec93ab6a3c23134598f4",
       "840139aee7bcaaa88a6ef67873e98a5b1a9957b2417be09798be9c633c0fe3d3",
       "bab697b9a3a948eecd2ea0022b13d833c4902a84650984410d6e1d7c036cd903"
+    ],
+    ".claude/skills/crosscheck/SKILL.md": [
+      "b4d59d2caff82351d7cc0a28d9e99d85fa2d337769f941207993e6f43aa2fa1e"
     ],
     ".claude/skills/distill-skill/SKILL.md": [
       "b094bcae632069509fbba7de06a42a77648dc27be11bba4b1ed7f4283c927807",
@@ -72,7 +78,8 @@
     ],
     ".claude/skills/tools-check/SKILL.md": [
       "47e849f2f386ca9d610ec683ea61b8d5b1e20521302f6cc117644f15497f250c",
-      "642c7fddc19b1a4e451c9e49732a00bd32bae4f706679a6582e0a64b0cd65654"
+      "642c7fddc19b1a4e451c9e49732a00bd32bae4f706679a6582e0a64b0cd65654",
+      "923ecafb82fee62efe695137308e363687e2965457561443908a46345c65fd22"
     ],
     "lib/config.js": [
       "771fa1d5defa728c99c53ad18047801e63a22b92a267d7bb11bc256a77f9f920"
