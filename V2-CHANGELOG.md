@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `/audit` runs an agent config scan with AgentShield (`ecc-agentshield`) when it is already installed in the project. The scan is read-only: it always uses `--path .` and never `--fix` or the model flags. `.buildkit/bin/agentshield.js ingest` records critical, high and medium findings in `findings.md`, without copying any scanner text (titles, descriptions, evidence or fixes can hold secret values). A secret in a reported file or folder name is never written either: the entry names only the safe part of the path plus a path hash, and says to rename the file. `/tools-check` suggests installing AgentShield when the project has agent config folders.
+
 ### Fixed
 - `add-finding` takes over a stale `findings.md` lock safely. It renames the stale lock aside, which only one run can win, and puts back a lock another run took in the meantime. Two runs that find the same stale lock no longer both write the ledger. (rc.1 known issue)
 - `/crosscheck` cleans up its temp files itself. A new `tmp` command creates each run's temp folder and removes folders that crashed runs left behind. `receipt --tmp` deletes the folder once the receipt is written, and `cleanup --tmp` deletes it when a run ends without one. Both refuse any folder `tmp` did not create. (rc.1 known issue)

@@ -51,4 +51,8 @@ Classify findings as `BLOCKING`, `HIGH`, `MEDIUM`, `LOW`, or `NOTE`. Rate a cred
 
 Run `node .buildkit/bin/crosscheck.js policy`. If it reports `review: true`, follow `.buildkit/workflow-skills/crosscheck/references/gates.md` as part of this audit. Its confirmed findings enter the ledger only through `crosscheck.js add-finding`.
 
+## Agent config scan
+
+Only if `agentshield` is already installed (on `PATH` or as a project devDependency): follow `.buildkit/workflow-skills/audit/references/agentshield.md`. It runs `agentshield scan --path . --format json --min-severity medium` and records its findings through `.buildkit/bin/agentshield.js ingest`. If AgentShield is not installed, skip this step and say so in one line. Never run it through `npx`.
+
 Audit is read-only for application code. Do not silently fix findings. Any `BLOCKING` finding that is `open` or `fixed` blocks `/complete`.
