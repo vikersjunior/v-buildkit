@@ -1,5 +1,11 @@
 # Viker's BuildKit Changelog
 
+## Unreleased
+
+### Fixed
+- `add-finding` takes over a stale `findings.md` lock safely. It renames the stale lock aside, which only one run can win, and puts back a lock another run took in the meantime. Two runs that find the same stale lock no longer both write the ledger. (rc.1 known issue)
+- `/crosscheck` cleans up its temp files itself. A new `tmp` command creates each run's temp folder and removes folders that crashed runs left behind. `receipt --tmp` deletes the folder once the receipt is written, and `cleanup --tmp` deletes it when a run ends without one. Both refuse any folder `tmp` did not create. (rc.1 known issue)
+
 ## 2.8.0-rc.1 — Crosscheck: review by other vendors' models
 
 Release candidate on npm `next`: `npx vikers-buildkit@next update`. Nothing changes until you run `/crosscheck` or set a `crosscheck` policy; the defaults are `manual`. Customized copies of `feature`, `fix`, `audit` and `complete` show as `update` conflicts.

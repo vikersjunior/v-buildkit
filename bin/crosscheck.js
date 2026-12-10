@@ -7,7 +7,6 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const xc = require('../lib/crosscheck');
 const { selectCritics } = require('../lib/critics');
@@ -17,7 +16,9 @@ const USAGE = `Usage: node .buildkit/bin/crosscheck.js <command> [options]
   policy   [--slug <s>]                                      which gates apply to the feature (JSON)
   select   [--gate] [--host <agent>] [--allow-web]          critics for this run (JSON)
   prompt   <plan|review> --lens <A|B> [--slug <s>] [--file <path>] [--format text|agy] --out <file>
-  receipt  <plan|review> --slug <s> --host <agent> --leg <critic>,<lens>,<model>,<output file> ... [--rebut <critic>-<lens>:<index>=<reason>]
+  tmp                                                       create this run's temp folder (JSON: dir)
+  receipt  <plan|review> --slug <s> --host <agent> --leg <critic>,<lens>,<model>,<output file> ... [--rebut <critic>-<lens>:<index>=<reason>] [--tmp <dir>]
+  cleanup  --tmp <dir>                                       delete a run's temp folder (only one made by tmp)
   add-finding --slug <s> --leg <critic-lens> --index <n> [--security]
   check                                                     the /complete gate (exit 1 on failure)
 Options: --project <dir> (default: the project this copy is vendored into)`;
@@ -131,7 +132,16 @@ function receipt(root, kind, opts) {
     return { critic, lens, model, output: readLegFile(file.join(',')) };
   });
   const r = xc.writeReceipt(root, { kind, slug: opts.slug || currentSlug(root), legs, host: opts.host, rebutted: opts.rebut });
+  // The receipt holds cleaned copies of the legs, so the run's raw prompts and outputs can go. The
+  // receipt is already written, so a failed delete only warns; the next `tmp` sweeps the folder.
+  let tmpRemoved = false;
+  if (opts.tmp) {
+    try { xc.removeCrosscheckTmp(opts.tmp); tmpRemoved = true; } catch (e) {
+      console.error(`warning: receipt written, but the temp folder was not deleted: ${e.message}. Run cleanup --tmp, or the next tmp removes it.`);
+    }
+  }
   return {
+    tmp_removed: tmpRemoved,
     receipt: path.relative(root, r.file).split(path.sep).join('/'),
     verdict: r.verdict,
     dropped: r.dropped,
@@ -151,32 +161,19 @@ function addFinding(root, opts) {
   const ledgerFile = path.join(root, '.buildkit', 'findings.md');
   // One writer at a time: concurrent runs would otherwise pick the same ID or overwrite each other.
   const lock = `${ledgerFile}.lock`;
-  for (let tries = 0; ; tries++) {
-    try { fs.writeFileSync(lock, JSON.stringify({ pid: process.pid, created: Date.now() }), { flag: 'wx' }); break; } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      // A lock older than 2x the critic timeout belongs to a crashed run: replace it.
-      let created;
-      try { created = JSON.parse(fs.readFileSync(lock, 'utf8')).created; } catch {}
-      if (!Number.isFinite(created)) { try { created = fs.statSync(lock).mtimeMs; } catch { continue; } }
-      if (Date.now() - created > 2 * xc.CRITIC_TIMEOUT_MS) {
-        console.error(`warning: replacing a stale lock ${path.basename(lock)} (${Math.round((Date.now() - created) / 60000)} min old)`);
-        fs.rmSync(lock, { force: true });
-        continue;
-      }
-      if (tries >= 50) throw new Error(`${lock} is held by another run; retry, or delete it if no run is active`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    }
-  }
+  const token = xc.acquireLock(lock, {
+    onStale: ageMs => console.error(`warning: replaced a stale lock ${path.basename(lock)} (${Math.round(ageMs / 60000)} min old)`)
+  });
   try {
-    const ledger = fs.existsSync(ledgerFile) ? fs.readFileSync(ledgerFile, 'utf8') : '# Findings\n\n';
-    const id = xc.nextFindingId(ledger);
-    const entry = xc.formatLedgerEntry({ id, severity, feature: slug, finding, source: { critic: leg.critic, model: leg.model, lens: leg.lens }, date: new Date().toISOString().slice(0, 10) });
-    const tmp = `${ledgerFile}.tmp-${crypto.randomBytes(6).toString('hex')}`;
-    fs.writeFileSync(tmp, ledger.replace(/\n*$/, '\n\n') + entry, { flag: 'wx' });
-    fs.renameSync(tmp, ledgerFile);
+    xc.assertLockHeld(lock, token);
+    const { id, duplicate } = xc.appendLedgerEntry(ledgerFile, ledger => {
+      const next = xc.nextFindingId(ledger);
+      return { id: next, entry: xc.formatLedgerEntry({ id: next, severity, feature: slug, finding, source: { critic: leg.critic, model: leg.model, lens: leg.lens }, date: new Date().toISOString().slice(0, 10) }) };
+    });
+    if (duplicate) throw new Error(`${id} was written, but another run wrote the same ID at the same time; both entries are kept and lint fails until one is renumbered`);
     return { id, severity };
   } finally {
-    fs.rmSync(lock, { force: true });
+    xc.releaseLock(lock, token);
   }
 }
 
@@ -209,6 +206,14 @@ function main(argv) {
     case 'receipt':
       if (kind !== 'plan' && kind !== 'review') throw new Error('receipt needs plan or review');
       print(receipt(root, kind, opts));
+      return 0;
+    case 'tmp':
+      print({ dir: xc.makeCrosscheckTmp() });
+      return 0;
+    case 'cleanup':
+      if (!opts.tmp) throw new Error('cleanup needs --tmp <dir>');
+      xc.removeCrosscheckTmp(opts.tmp);
+      print({ removed: opts.tmp });
       return 0;
     case 'add-finding':
       print(addFinding(root, opts));
